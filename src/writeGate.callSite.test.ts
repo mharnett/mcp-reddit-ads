@@ -14,7 +14,7 @@
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { Client } from "@modelcontextprotocol/client";
 
 import { createRecordingFetch, FAKE_ACCOUNT_ID, FAKE_ENV } from "../tests/helpers/fakeRedditApi.js";
 import { bodyOf, connectInMemory } from "../tests/helpers/connect.js";
@@ -142,5 +142,29 @@ describe("write gate open (REDDIT_ADS_MCP_WRITE=true)", () => {
     expect(api.apiRequests.map((r) => `${r.method} ${r.path}`)).toEqual([
       `PATCH /ad_accounts/${FAKE_ACCOUNT_ID}/campaigns/c1`,
     ]);
+  });
+
+  // SDK 1.x validated a task call's result only after the handler had run, so a
+  // write could land and then report an error, inviting a retry. v2 drops tasks;
+  // whatever it does with a stray `task` field, the write must not both land and
+  // fail: either refused with no Reddit request, or one PATCH and a normal result.
+  it("never lands a task-augmented write and then reports an error", async () => {
+    const outcome = await client
+      .request({
+        method: "tools/call",
+        params: {
+          name: "reddit_ads_update_campaign",
+          arguments: { account_id: FAKE_ACCOUNT_ID, campaign_id: "c1", name: "renamed" },
+          task: { ttl: 60_000 },
+        },
+      })
+      .then(
+        (result: any) => ({ rejected: false, isError: Boolean(result?.isError) }),
+        () => ({ rejected: true, isError: true }),
+      );
+
+    const writes = api.apiRequests.filter((r) => r.method === "PATCH").length;
+    if (outcome.isError) expect(writes).toBe(0);
+    else expect(writes).toBe(1);
   });
 });

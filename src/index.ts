@@ -1,11 +1,7 @@
 #!/usr/bin/env node
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
+import { Server } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { readFileSync, existsSync, realpathSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
@@ -478,17 +474,19 @@ class RedditAdsManager {
 const config = loadConfig();
 const adsManager = new RedditAdsManager(config);
 
-// Exported so tests can connect an in-memory transport and drive the real
-// tools/list and tools/call handlers registered below. main() is the only
-// production caller of server.connect().
-export const server = new Server(
-  { name: __cliPkg.name, version: __cliPkg.version },
-  { capabilities: { tools: {} } },
-);
+// One Server with the tools/list and tools/call handlers. serveStdio() calls it
+// once per connection (main()); tests call it through the exported `server`.
+export function buildServer(): Server {
+  const server = new Server(
+    { name: __cliPkg.name, version: __cliPkg.version },
+    { capabilities: { tools: {} } },
+  );
+  server.setRequestHandler("tools/list", async () => ({ tools: filterTools(tools) }));
+  server.setRequestHandler("tools/call", callTool);
+  return server;
+}
 
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: filterTools(tools) }));
-
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
+async function callTool(request: { params: { name: string; arguments?: Record<string, unknown> } }) {
   const { name, arguments: args } = request.params;
 
   const ok = (data: any) => ({
@@ -785,10 +783,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const safeErrorResponse = safeResponse(response, "error");
     return {
       isError: true,
-      content: [{ type: "text", text: JSON.stringify(safeErrorResponse, null, 2) }],
+      content: [{ type: "text" as const, text: JSON.stringify(safeErrorResponse, null, 2) }],
     };
   }
-});
+}
+
+// Exported so tests can connect an in-memory transport and drive the real
+// handlers. main() serves stdio from buildServer() and never uses this instance.
+export const server = buildServer();
 
 // Start server
 async function main() {
@@ -805,8 +807,9 @@ async function main() {
     : "READ-ONLY (default) -- set REDDIT_ADS_MCP_WRITE=true to enable mutating tools";
   console.error(`[startup] Write mode: ${writeMode}`);
 
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
+  // serveStdio answers both eras: a 2025 client's initialize and a 2026-07-28
+  // client's server/discover. server.connect() alone serves 2025 clients only.
+  serveStdio(buildServer);
   console.error("[startup] MCP Reddit Ads server running");
 }
 
