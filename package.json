@@ -1,7 +1,7 @@
 {
   "name": "mcp-reddit-ads",
   "mcpName": "io.github.mharnett/reddit-ads",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "MCP server for Reddit Ads API v3 with campaign, ad group, ad management, and performance reporting.",
   "main": "dist/index.js",
   "bin": {
@@ -45,7 +45,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@drak-marketing/mcp-test-harness": "^0.3.0",
+    "@drak-marketing/mcp-test-harness": "^0.3.1",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^20.10.0",
     "tsx": "^4.7.0",
