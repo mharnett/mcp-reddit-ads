@@ -14,8 +14,7 @@
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { Client } from "@modelcontextprotocol/client";
 
 import { createRecordingFetch, FAKE_ACCOUNT_ID, FAKE_ENV } from "../tests/helpers/fakeRedditApi.js";
 import { bodyOf, connectInMemory } from "../tests/helpers/connect.js";
@@ -142,23 +141,27 @@ describe("write gate open (REDDIT_ADS_MCP_WRITE=true)", () => {
     ]);
   });
 
-  // SDK 1.x validates a task call's result only after the handler has run, so
-  // a write that got that far would land and then report an error, inviting a
-  // retry. The server declares no tasks capability, so it must be refused first.
-  it("refuses a task-augmented write before any Reddit request", async () => {
-    const asTask = client.request(
-      {
+  // SDK 1.x validated a task call's result only after the handler had run, so a
+  // write could land and then report an error, inviting a retry. v2 drops tasks;
+  // whatever it does with a stray `task` field, the write must not both land and
+  // fail: either refused with no Reddit request, or one PATCH and a normal result.
+  it("never lands a task-augmented write and then reports an error", async () => {
+    const outcome = await client
+      .request({
         method: "tools/call",
         params: {
           name: "reddit_ads_update_campaign",
           arguments: { account_id: FAKE_ACCOUNT_ID, campaign_id: "c1", name: "renamed" },
           task: { ttl: 60_000 },
         },
-      },
-      CallToolResultSchema,
-    );
+      })
+      .then(
+        (result: any) => ({ rejected: false, isError: Boolean(result?.isError) }),
+        () => ({ rejected: true, isError: true }),
+      );
 
-    await expect(asTask).rejects.toThrow();
-    expect(api.total).toBe(0);
+    const writes = api.apiRequests.filter((r) => r.method === "PATCH").length;
+    if (outcome.isError) expect(writes).toBe(0);
+    else expect(writes).toBe(1);
   });
 });

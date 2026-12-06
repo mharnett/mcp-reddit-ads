@@ -4,7 +4,7 @@
  *
  * tests/fixtures/tools-list.*.json are the raw `result` of tools/list from the
  * server built on @modelcontextprotocol/sdk 0.5.0, captured before the move to
- * 1.x. After an intended change to src/tools.ts, replace them with the new
+ * 1.x and unchanged through the move to the v2 @modelcontextprotocol/server. After an intended change to src/tools.ts, replace them with the new
  * result and review the diff: it is what npm users get.
  *
  * Containment: see tests/helpers/stdioSession.ts. Every fetch in the spawned
@@ -120,9 +120,10 @@ describe("stdout through a session of failures", () => {
       expect(JSON.parse(networkError.result.content[0].text).message).toContain(TOKEN_URL);
       expect(unknownTool.result.isError).toBe(true);
       expect(JSON.parse(unknownTool.result.content[0].text).message).toBe("Unknown tool: no_such_tool");
-      // A call the SDK can't parse is a protocol error, as it was on 0.5.0.
-      expect(noName.error.code).toBe(-32603);
-      expect(badArguments.error.code).toBe(-32603);
+      // A call the SDK can't parse is a protocol error. 0.5.0 and 1.x sent
+      // -32603 (internal error); v2 sends -32602 (invalid params), the right code.
+      expect(noName.error.code).toBe(-32602);
+      expect(badArguments.error.code).toBe(-32602);
       expect(resources.error.code).toBe(-32601);
       expect(unknownMethod.error.code).toBe(-32601);
       expect(listed.result.tools.length).toBe(JSON.parse(snapshot("read-only")).tools.length);
@@ -134,12 +135,11 @@ describe("stdout through a session of failures", () => {
 });
 
 describe("the zod the SDK loads", () => {
-  // SDK 1.x accepts zod "^3.25 || ^4.0" and imports its zod/v4 build, so bumping
-  // only the SDK over an older lockfile keeps zod 3.25 and starts loading the
-  // array parser GHSA-mrhx-c7xc-m3w5 is about (fixed in 4.6.6).
+  // The v2 SDK accepts zod ^4.2, so an older lockfile can keep a zod below
+  // 4.6.6, the fix for the array parser GHSA-mrhx-c7xc-m3w5 is about.
   it("is at or past 4.6.6", () => {
-    const sdkTypes = createRequire(import.meta.url).resolve("@modelcontextprotocol/sdk/types.js");
-    const { version } = createRequire(sdkTypes)("zod/package.json");
+    const sdk = createRequire(import.meta.url).resolve("@modelcontextprotocol/server");
+    const { version } = createRequire(sdk)("zod/package.json");
     const [major, minor, patch] = version.split(".").map(Number);
     expect(major * 1e6 + minor * 1e3 + patch, `zod ${version}`).toBeGreaterThanOrEqual(4_006_006);
   });
