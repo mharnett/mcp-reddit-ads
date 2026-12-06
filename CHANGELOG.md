@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/mharnett/mcp-reddit-ads/compare/mcp-reddit-ads-v1.1.5...mcp-reddit-ads-v2.0.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* requires Node 20 or later (engines was >=18.18.0). A malformed tools/call now gets JSON-RPC -32602 (invalid params) instead of -32603. The tools/list output is byte-identical to the 0.5.0 snapshots.
+
+### Features
+
+* move to MCP TypeScript SDK v2 (@modelcontextprotocol/server 2.4) and zod 4 ([#26](https://github.com/mharnett/mcp-reddit-ads/issues/26)) ([3202ddd](https://github.com/mharnett/mcp-reddit-ads/commit/3202dddd2ceaef77b40ed332af151860d25b8841))
+
 ## [1.1.5](https://github.com/mharnett/mcp-reddit-ads/compare/mcp-reddit-ads-v1.1.4...mcp-reddit-ads-v1.1.5) (2026-11-26)
 
 
